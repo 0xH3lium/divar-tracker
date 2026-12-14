@@ -15,7 +15,7 @@ python3 tracker.py run --pages 6 --enrich 80 --recheck 100 --recheck-hours 72
 python3 tracker.py daemon --interval 300 --pages 6 --enrich 80 --recheck 100 --recheck-hours 72 --cat light --city 1
 ```
 
-City `1` = تهران, category `light` = خودرو سواری و وانت. See `ENDPOINTS.md` for ids.
+Cities: `1` = تهران, `2` = کرج, `762` = مراغه — repeat `--city` (or comma-separate) for multi-target tracking in one process/DB; category `light` = خودرو سواری و وانت. See `ENDPOINTS.md` for ids.
 
 Listings store feed fields (top/bottom desc, image_count), detail fields incl.
 condition `SCORE_ROW`s (موتور/شاسی/بدنه) and seller description, Jalali parsed

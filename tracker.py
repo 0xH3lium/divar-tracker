@@ -14,7 +14,7 @@ import divar
 # city id -> Persian name (ENDPOINTS.md places list); used to drop feed leakage
 # for a specific target (715 = all-Iran: no filtering). disable_recommendation
 # does not stop the leak (measured identical 2026-12-14), so filter here.
-CITY_NAME_BY_ID = {"1": "تهران", "2": "کرج", "3": "مشهد", "4": "اصفهان", "5": "تبریز", "6": "شیراز", "7": "اهواز"}
+CITY_NAME_BY_ID = {"1": "تهران", "2": "کرج", "3": "مشهد", "4": "اصفهان", "5": "تبریز", "6": "شیراز", "7": "اهواز", "762": "مراغه"}  # ids from places-web.json
 _STOP = False
 
 def _sigterm(signum, frame):
@@ -418,23 +418,40 @@ def recheck(c, limit, older_than_hours, cat="", city=""):
                      " ORDER BY last_detail_at ASC LIMIT ?", [cutoff, now()] + targs + [limit]).fetchall()
     return _fetch_phase(c, "recheck", rows, cat, city)
 
-def cycle(c, args):
-    """One discovery+enrich+recheck pass. Returns ok|rate_limited|error|stopped.
-    A 429 in enrichment skips recheck (same endpoint — don't hammer a throttled IP);
-    a discovery that fetched nothing skips both phases this cycle."""
-    n_new, fetched, dstatus = discover(c, args.cat, str(args.city), args.pages)
+def _cycle_one(c, args, city):
+    n_new, fetched, dstatus = discover(c, args.cat, str(city), args.pages)
     if dstatus.startswith("error") and fetched == 0:
-        print(f"{now()} cycle: discovery failed ({dstatus}), phases skipped", flush=True)
+        print(f"{now()} cycle city={city}: discovery failed ({dstatus}), phases skipped", flush=True)
         return "error"
-    n_enr, e1, s1 = enrich(c, args.enrich, args.cat, args.city)
+    n_enr, e1, s1 = enrich(c, args.enrich, args.cat, city)
     if s1 == "rate_limited":
-        print(f"{now()} cycle: fetched={fetched} new={n_new} enriched={n_enr} rechecked=0 errors={e1} rate_limited (recheck skipped)", flush=True)
+        print(f"{now()} cycle city={city}: fetched={fetched} new={n_new} enriched={n_enr} rechecked=0 errors={e1} rate_limited (recheck skipped)", flush=True)
         return "rate_limited"
-    n_rec, e2, s2 = recheck(c, args.recheck, args.recheck_hours, args.cat, args.city)
-    print(f"{now()} cycle: fetched={fetched} new={n_new} enriched={n_enr} rechecked={n_rec} errors={e1+e2}", flush=True)
+    n_rec, e2, s2 = recheck(c, args.recheck, args.recheck_hours, args.cat, city)
+    print(f"{now()} cycle city={city}: fetched={fetched} new={n_new} enriched={n_enr} rechecked={n_rec} errors={e1+e2}", flush=True)
     if s2 == "rate_limited":
         return "rate_limited"
     return "stopped" if _STOP else "ok"
+
+def cycle(c, args):
+    """Discovery+enrich+recheck for each target city (args.cities, falling back
+    to args.city), sequentially in this one process/DB (target-scoped phases).
+    Returns ok|rate_limited|error|stopped. A 429 aborts remaining targets this
+    cycle (same endpoint/IP) and the caller backs off; a discovery that fetched
+    nothing skips that target's detail phases."""
+    cities = getattr(args, "cities", None) or [str(args.city)]
+    overall = "ok"
+    for city in cities:
+        if _STOP:
+            return "stopped"
+        st = _cycle_one(c, args, str(city))
+        if st == "rate_limited":
+            return "rate_limited"
+        if st == "stopped":
+            return "stopped"
+        if st == "error":
+            overall = "error"
+    return overall
 
 def status(c):
     for t in ("listings", "listing_events", "market_snapshots", "scrape_runs"):
@@ -457,7 +474,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["init", "run", "daemon", "status"])
     ap.add_argument("--db", default=DB)
-    ap.add_argument("--city", default="1")
+    ap.add_argument("--city", action="append", default=None, help="city id, repeatable or comma-separated (default 1=Tehran; 2=Karaj, 762=Maragheh)")
     ap.add_argument("--cat", default="light")
     ap.add_argument("--pages", type=int, default=2)
     ap.add_argument("--enrich", type=int, default=50)
@@ -465,6 +482,10 @@ def main():
     ap.add_argument("--recheck-hours", type=int, default=12)
     ap.add_argument("--interval", type=int, default=300)
     args = ap.parse_args()
+    args.cities = []
+    for v in (args.city or ["1"]):
+        args.cities += [s.strip() for s in str(v).split(",") if s.strip()]
+    args.city = args.cities[0]  # back-compat for single-city callers
     signal.signal(signal.SIGTERM, _sigterm)
     signal.signal(signal.SIGINT, _sigterm)
     c = connect(args.db)

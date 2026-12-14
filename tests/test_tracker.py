@@ -215,6 +215,27 @@ class QueueScoping(unittest.TestCase):
         done2, errors2, st2 = tracker.enrich(self.c, 10, "light", "1")
         self.assertEqual((done2, errors2), (0, 0), "backed-off token must not be retried next cycle")
 
+    def test_cycle_multiple_cities(self):
+        self.assertEqual(tracker.CITY_NAME_BY_ID["2"], "کرج")
+        self.assertEqual(tracker.CITY_NAME_BY_ID["762"], "مراغه")
+        orig = (tracker.discover, tracker.enrich, tracker.recheck)
+        calls = []
+        def fake_d(c, cat, city, pages):
+            calls.append(("discover", city)); return (0, 48, "ok")
+        def fake_e(c, limit, cat, city):
+            calls.append(("enrich", city)); return (0, 0, "ok")
+        def fake_r(c, limit, hours, cat, city):
+            calls.append(("recheck", city)); return (0, 0, "ok")
+        try:
+            tracker.discover, tracker.enrich, tracker.recheck = fake_d, fake_e, fake_r
+            args = types.SimpleNamespace(cat="light", city="1", cities=["1", "2", "762"], pages=6, enrich=80, recheck=100, recheck_hours=72)
+            self.assertEqual(tracker.cycle(self.c, args), "ok")
+            self.assertEqual(calls, [("discover", "1"), ("enrich", "1"), ("recheck", "1"),
+                                     ("discover", "2"), ("enrich", "2"), ("recheck", "2"),
+                                     ("discover", "762"), ("enrich", "762"), ("recheck", "762")])
+        finally:
+            tracker.discover, tracker.enrich, tracker.recheck = orig
+
     def test_cycle_rate_limited_skips_recheck(self):
         orig = (tracker.discover, tracker.enrich, tracker.recheck)
         called = []

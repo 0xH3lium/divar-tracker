@@ -7,7 +7,7 @@ Wants=network-online.target
 Type=simple
 # Pi: point WorkingDirectory at the checkout; DB (divar.db, WAL) lives beside tracker.py.
 # Prefer USB SSD for divar.db on Pi (SD wear). Adjust --cat/--city/--pages per target.
-ExecStart=/usr/bin/python3 tracker.py daemon --interval 300 --pages 6 --enrich 80 --recheck 100 --recheck-hours 72
+ExecStart=/usr/bin/python3 tracker.py daemon --interval 300 --pages 6 --enrich 80 --recheck 100 --recheck-hours 72 --cat light --city 1 --city 2 --city 762
 WorkingDirectory=/opt/divar-tracker
 Restart=on-failure
 RestartSec=30
