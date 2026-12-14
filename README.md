@@ -11,8 +11,14 @@ Stdlib-only Python + SQLite (WAL). No auth, no browser.
 
 ```bash
 python3 tracker.py init
-python3 tracker.py run --pages 2 --enrich 50 --recheck 50
-python3 tracker.py daemon --interval 300 --cat light --city 1
+python3 tracker.py run --pages 6 --enrich 80 --recheck 100 --recheck-hours 72
+python3 tracker.py daemon --interval 300 --pages 6 --enrich 80 --recheck 100 --recheck-hours 72 --cat light --city 1
 ```
 
 City `1` = تهران, category `light` = خودرو سواری و وانت. See `ENDPOINTS.md` for ids.
+
+Listings store feed fields (top/bottom desc, image_count), detail fields incl.
+condition `SCORE_ROW`s (موتور/شاسی/بدنه) and seller description, Jalali parsed
+`posted_at`/`last_bump_at` (UTC), `price_suspect` + `flags` (voucher/
+installment/suspect_price) quality markers, and target scoping
+(`target_cat`/`target_city`) so enrich/recheck stay within one target.
